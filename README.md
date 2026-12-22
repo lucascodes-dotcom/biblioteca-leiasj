@@ -1,6 +1,6 @@
 # LeiaSJ
 
-[Explorar o catálogo sem cadastro](https://leiasj-demo.onrender.com/catalogo) · [Abrir a página inicial](https://leiasj-demo.onrender.com/)
+[Testar como bibliotecário](https://leiasj-demo.onrender.com/login) · [Portfólio de Lucas](https://lucas-marques-dev.onrender.com/) · [Explorar o catálogo sem cadastro](https://leiasj-demo.onrender.com/catalogo) · [Abrir a página inicial](https://leiasj-demo.onrender.com/)
 
 O serviço gratuito pode levar cerca de um minuto para abrir após um período de inatividade. Os dados são temporários. Use apenas informações fictícias. A demonstração pública permite solicitar empréstimos e não oferece conta administrativa compartilhada.
 Com `DEMO_VISITANTES=true`, abra [Login](https://leiasj-demo.onrender.com/login) e escolha **Testar como bibliotecário**. Cada sessão usa uma base fictícia separada em memória por até 20 minutos. Use um único worker. Há limite de 32 sessões de teste simultâneas.
