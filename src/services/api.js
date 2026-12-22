@@ -171,3 +171,6 @@ export async function devolverEmprestimo(id) {
 export async function excluirEmprestimo(id) {
   return request(`/api/emprestimos/${id}`, { method: 'DELETE' });
 }
+
+export const consultarDemo = () => request('/api/demo');
+export const iniciarDemo = () => request('/api/demo', { method: 'POST', body: {} });

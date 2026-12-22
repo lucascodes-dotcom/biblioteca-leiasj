@@ -99,3 +99,21 @@ class Biblioteca(unittest.TestCase):
             self.assertEqual(self.staff.put(rota).status_code,200)
             self.assertEqual(self.staff.put(rota).status_code,409)
             self.assertEqual(estoque(),esperado)
+
+    def test_demo_desligada_por_padrao(self):
+        with patch.dict(os.environ, {'DEMO_VISITANTES': 'false'}):
+            self.assertEqual(self.client.post('/api/demo', json={}).status_code, 404)
+
+    @patch.dict(os.environ, {'DEMO_VISITANTES': 'true'})
+    def test_demo_isolada(self):
+        outro = api.app.test_client()
+        for cliente in (self.client, outro):
+            self.assertEqual(cliente.post('/api/demo', json={}).status_code, 200)
+            self.assertTrue(cliente.get('/api/sessao').json['demonstracao'])
+        self.assertEqual(self.client.put('/api/emprestimos/1/aprovar').status_code, 200)
+        self.assertEqual(outro.get('/api/emprestimos').json[0]['status'], 'Pendente')
+        self.assertEqual(self.staff.get('/api/emprestimos').json, [])
+        self.assertEqual(self.client.post('/api/logout').status_code, 200)
+        self.assertEqual(self.client.get('/api/sessao').status_code, 401)
+        with patch.object(api, 'monotonic', return_value=1e15):
+            self.assertEqual(outro.get('/api/emprestimos').status_code, 401)

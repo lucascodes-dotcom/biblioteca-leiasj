@@ -4,6 +4,7 @@ import "bootstrap/dist/css/bootstrap.min.css";
 import "./Login.css";
 import {
   loginBibliotecario,
+  consultarDemo, iniciarDemo,
   registerStudent,
   loginStudent,
 } from "../../services/api";
@@ -19,6 +20,24 @@ export default function Login() {
   const [codigo, setCodigo] = useState("");
   const [aguarde, setAguarde] = useState(false);
   const navigate = useNavigate();
+
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    consultarDemo().then(r => setDemo(r.disponivel)).catch(() => setDemo(false));
+  }, []);
+
+  async function testarPainel() {
+    setAguarde(true);
+    try {
+      await iniciarDemo();
+      localStorage.removeItem("leiasj_notifications_v1");
+      navigate("/bibliotecario");
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setAguarde(false);
+    }
+  }
 
   const funcoes = [
     "Professor",
@@ -96,7 +115,7 @@ export default function Login() {
             className={`btn ${modo === "login" ? "ativo" : "btn-outline-warning"}`}
             onClick={() => setModo("login")}
           >
-            {tipo === "bibliotecario" ? "Login de bibliotecario" : "Entrar"}
+            {tipo === "bibliotecario" ? "Acesso do bibliotecário" : "Entrar"}
           </button>
           {tipo !== "bibliotecario" && (
             <button
@@ -226,6 +245,12 @@ export default function Login() {
             {aguarde ? "Conectando à biblioteca…" : modo === "login" ? "Entrar" : "Cadastrar"}
           </button>
         </form>
+        {demo && <div className="mt-3 border-top pt-3 text-center">
+          <button type="button" disabled={aguarde} className="btn btn-outline-primary w-100" onClick={testarPainel}>
+            Testar como bibliotecário
+          </button>
+          <small className="text-secondary">Sem senha · Dados fictícios por 20 minutos</small>
+        </div>}
       </div>
     </div>
   );

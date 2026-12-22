@@ -1,3 +1,6 @@
+import secrets
+from threading import Lock
+from time import monotonic
 import importlib.util
 import os
 import sqlite3
@@ -18,7 +21,7 @@ def _ensure_flask_installed() -> None:
 
 _ensure_flask_installed()
 
-from flask import Flask, jsonify, request, session
+from flask import Flask, g, has_request_context, jsonify, request, session
 from flask_cors import CORS
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -92,8 +95,86 @@ def _ensure_schema():
 _ensure_schema()
 
 
+# Cada visita usa uma base SQLite em memória, separada do acervo principal.
+# O serviço de demonstração usa um worker com threads (start-demo.sh).
+_demos = {}
+_demo_lock = Lock()
+
+
+def _remover_demo(chave):
+    item = _demos.pop(chave, None)
+    if item:
+        item[0].close()
+
+
+def _uri_demo(chave):
+    return f'file:leiasj-{chave}?mode=memory&cache=shared'
+
+
+@app.before_request
+def selecionar_acervo():
+    chave = session.get('demo')
+    if not chave or not request.path.startswith('/api/'):
+        return
+    with _demo_lock:
+        if request.path in ('/api/logout', '/api/bibliotecario/login', '/api/alunos/login'):
+            _remover_demo(chave)
+            session.clear()
+            return
+        item = _demos.get(chave)
+        if not item or item[1] <= monotonic() or not _truthy(os.getenv('DEMO_VISITANTES')):
+            _remover_demo(chave)
+            session.clear()
+            return jsonify(erro='Teste encerrado. Inicie uma nova demonstração.'), 401
+        # Mantém o banco vivo até o fim desta requisição mesmo se outra aba sair.
+        g.demo = sqlite3.connect(_uri_demo(chave), uri=True)
+
+
+@app.teardown_request
+def fechar_demo(_erro):
+    if 'demo' in g:
+        g.demo.close()
+
+
+@app.get('/api/demo')
+def disponibilidade_demo():
+    return jsonify(disponivel=_truthy(os.getenv('DEMO_VISITANTES')))
+
+
+@app.post('/api/demo')
+def iniciar_demo():
+    if not _truthy(os.getenv('DEMO_VISITANTES')):
+        return jsonify(erro='Demonstração indisponível.'), 404
+    if not request.is_json:
+        return jsonify(erro='Envie JSON.'), 415
+    with _demo_lock:
+        agora = monotonic()
+        for chave, (_, limite) in list(_demos.items()):
+            if limite <= agora or chave == session.get('demo'):
+                _remover_demo(chave)
+        if len(_demos) >= 32:
+            return jsonify(erro='Muitos testes em andamento. Tente mais tarde.'), 429
+        chave = secrets.token_hex(24)
+        banco = sqlite3.connect(_uri_demo(chave), uri=True, check_same_thread=False)
+        banco.execute('PRAGMA max_page_count=1024')
+        criar_banco(conexao_demo=banco)
+        with banco:
+            banco.execute("INSERT INTO bibliotecarios (nome_completo,codigo,senha) VALUES ('Visitante','DEMO','!')")
+            banco.execute("INSERT INTO alunos (nome_completo,serie,sala,senha) VALUES ('Ana Exemplo','7º','B','!')")
+            banco.execute("INSERT INTO emprestimos (aluno_id,livro_id,status,data_solicitacao) VALUES (1,1,'Pendente',date('now'))")
+        _demos[chave] = (banco, agora + 1200)
+    session.clear()
+    session.update(demo=chave, bibliotecario_id=1, bibliotecario_nome='Visitante')
+    return jsonify(tipo='bibliotecario', demonstracao=True)
+
+
 def conectar():
-    conn = sqlite3.connect(DB)
+    if has_request_context() and session.get('demo'):
+        if 'demo' not in g:
+            raise RuntimeError('Sessão de demonstração expirada')
+        conn = sqlite3.connect(_uri_demo(session['demo']), uri=True)
+    else:
+        conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -210,7 +291,7 @@ def sessao():
             row = conn.execute('SELECT * FROM bibliotecarios WHERE id = ?',
                                (session['bibliotecario_id'],)).fetchone()
             if row:
-                return jsonify(tipo='bibliotecario', **row_to_bibliotecario(row))
+                return jsonify(tipo='bibliotecario', demonstracao=bool(session.get('demo')), **row_to_bibliotecario(row))
         elif 'aluno_id' in session:
             row = conn.execute('SELECT * FROM alunos WHERE id = ?',
                                (session['aluno_id'],)).fetchone()

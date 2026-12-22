@@ -187,7 +187,7 @@ export default function Bibliotecario() {
     fetchSession().then((user) => {
       if (!ativa) return;
       if (user.tipo !== "bibliotecario") return navigate("/login", { replace: true });
-      setBibliotecario({ nome: user.nomeCompleto });
+      setBibliotecario({ nome: user.nomeCompleto, demo: user.demonstracao });
       setNotifs(JSON.parse(localStorage.getItem(K_NOTIFS)) || []);
       carregarLivros();
       carregarUsuarios();
@@ -608,6 +608,9 @@ export default function Bibliotecario() {
 
   return (
     <div className="bib-page">
+      {bibliotecario?.demo && <div className="alert alert-info mb-0" role="status">
+        Teste de 20 minutos com dados fictícios. Suas alterações ficam só nesta sessão.
+      </div>}
       <header className="bib-top">
         <h2>
           <Book size={22} /> Painel do Bibliotecário

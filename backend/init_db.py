@@ -39,9 +39,9 @@ def _migrar_senhas_para_hash(cur, tabela):
             )
 
 
-def criar_banco(db_path=None):
+def criar_banco(db_path=None, *, conexao_demo=None):
     path = _resolve_db_path(db_path)
-    conn = sqlite3.connect(path)
+    conn = conexao_demo if conexao_demo is not None else sqlite3.connect(path)
     cur = conn.cursor()
 
     cur.execute(
@@ -164,6 +164,9 @@ def criar_banco(db_path=None):
     )
 
     conn.commit()
+
+    if conexao_demo is not None:
+        return
 
     # Uma conta só é criada quando o operador define as três variáveis.
     nome = os.getenv("ADMIN_NOME", "").strip()

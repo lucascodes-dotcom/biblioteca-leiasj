@@ -3,6 +3,8 @@
 [Explorar o catálogo sem cadastro](https://leiasj-demo.onrender.com/catalogo) · [Abrir a página inicial](https://leiasj-demo.onrender.com/)
 
 O serviço gratuito pode levar cerca de um minuto para abrir após um período de inatividade. Os dados são temporários. Use apenas informações fictícias. A demonstração pública permite solicitar empréstimos e não oferece conta administrativa compartilhada.
+Com `DEMO_VISITANTES=true`, abra [Login](https://leiasj-demo.onrender.com/login) e escolha **Testar como bibliotecário**. Cada sessão usa uma base fictícia separada em memória por até 20 minutos. Use um único worker. Há limite de 32 sessões de teste simultâneas.
+
 
 Biblioteca escolar de demonstração em React, Flask e SQLite. A rota `/catalogo` permite pesquisar dez obras de exemplo por título, autor ou gênero sem criar conta. Experimente buscar **capitaes** e filtrar por disponibilidade.
 
