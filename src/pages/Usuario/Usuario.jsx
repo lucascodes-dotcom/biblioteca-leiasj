@@ -4,6 +4,8 @@ import { Bell, User, AlertTriangle, Clock } from "lucide-react";
 import "./Usuario.css";
 import {
   fetchBooks,
+  fetchSession,
+  logout,
   solicitarEmprestimo,
   fetchEmprestimosDoAluno,
 } from "../../services/api";
@@ -17,19 +19,33 @@ export default function Usuario() {
   const [solicitando, setSolicitando] = useState(null);
   const navigate = useNavigate();
 
-  // === Carrega usuário e livros ===
-  useEffect(() => {
-    const userData = JSON.parse(localStorage.getItem("leiasj_logged_user"));
-    if (!userData) {
-      navigate("/login");
-      return;
-    }
-    setUsuario(userData);
+  const [erro, setErro] = useState("");
+  const [carregando, setCarregando] = useState(true);
+  const [tentativa, setTentativa] = useState(0);
 
-    fetchBooks()
-      .then(setLivros)
-      .catch((error) => console.error("Erro ao sincronizar catálogo", error));
-  }, [navigate]);
+  useEffect(() => {
+    let ativa = true;
+    setCarregando(true);
+    setErro("");
+    async function carregar() {
+      try {
+        const leitor = await fetchSession();
+        if (!ativa) return;
+        if (leitor.tipo === "bibliotecario") return navigate("/bibliotecario", { replace: true });
+        setUsuario(leitor);
+        const dados = await fetchBooks();
+        if (ativa) setLivros(dados);
+      } catch (error) {
+        if (!ativa) return;
+        if (error.status === 401) return navigate("/login", { replace: true });
+        setErro(error.message);
+      } finally {
+        if (ativa) setCarregando(false);
+      }
+    }
+    carregar();
+    return () => { ativa = false; };
+  }, [navigate, tentativa]);
 
   // === Carrega meus empréstimos reais do backend ===
   const carregarMeusEmprestimos = useCallback(async () => {
@@ -52,9 +68,9 @@ export default function Usuario() {
       });
       setNotificacoes(avisos);
     } catch (error) {
-      console.error("Erro ao carregar meus empréstimos", error);
+      if (error.status === 403) navigate("/login", { replace: true });
     }
-  }, [usuario]);
+  }, [usuario, navigate]);
 
   useEffect(() => {
     if (!usuario) return;
@@ -93,9 +109,9 @@ export default function Usuario() {
   };
 
   // === Logout ===
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (window.confirm("Tem certeza que deseja sair?")) {
-      localStorage.removeItem("leiasj_logged_user");
+      try { await logout(); } catch (error) { return alert(error.message); }
       navigate("/login");
     }
   };
@@ -185,7 +201,9 @@ export default function Usuario() {
         </div>
       )}
 
-      {livros.length === 0 ? (
+      {carregando ? <p role="status">Carregando catálogo…</p> : erro ? (
+        <div role="alert">{erro} <button onClick={() => setTentativa(t => t + 1)}>Tentar novamente</button></div>
+      ) : livros.length === 0 ? (
         <p className="texto-vazio">Nenhum livro disponível no momento.</p>
       ) : (
         <div className="livros-grid">

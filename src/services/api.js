@@ -1,6 +1,6 @@
 const JSON_CONTENT = "application/json";
 
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '').replace(/\/api$/, '');
 
 function resolvePath(path) {
   if (!API_BASE) {
@@ -23,19 +23,25 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
     options.headers['Content-Type'] = JSON_CONTENT;
   }
 
-  const response = await fetch(resolvePath(path), options);
-  const contentType = response.headers.get('content-type') || '';
-  const isJson = contentType.includes(JSON_CONTENT);
-  const payload = isJson ? await response.json() : await response.text();
-
-  if (!response.ok) {
-    const message =
-      (payload && (payload.erro || payload.mensagem)) ||
-      (typeof payload === 'string' && payload) ||
-      'Erro desconhecido';
-    throw new Error(message);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
+  let response, payload;
+  try {
+    response = await fetch(resolvePath(path), { ...options, signal: controller.signal });
+    if (response.headers.get('content-type')?.includes(JSON_CONTENT)) {
+      payload = await response.json();
+    }
+  } catch {
+    throw new Error("Sem resposta da biblioteca. Verifique a conexão e tente novamente.");
+  } finally {
+    clearTimeout(timer);
   }
-
+  if (!response.ok || payload == null) {
+    const error = new Error(payload?.erro || payload?.mensagem ||
+      "A API da biblioteca está indisponível. Tente novamente em instantes.");
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 }
 
@@ -46,8 +52,10 @@ export async function loginBibliotecario(nomeCompleto, codigo, senha) {
   });
 }
 
-export async function logoutBibliotecario() {
-  return request('/logout', { method: 'POST' });
+export const fetchSession = () => request('/api/sessao');
+
+export async function logout() {
+  return request('/api/logout', { method: 'POST' });
 }
 
 export async function fetchBooks(busca = '') {
@@ -75,17 +83,17 @@ export async function deleteBook(id) {
   });
 }
 
-export async function registerStudent({ nomeCompleto, serie, sala, senha }) {
+export async function registerStudent({ nomeCompleto, serie, sala, senha, funcao }) {
   return request('/api/alunos', {
     method: 'POST',
-    body: { nomeCompleto, serie, sala, senha },
+    body: { nomeCompleto, serie, sala, senha, funcao },
   });
 }
 
-export async function loginStudent(nomeCompleto, senha) {
+export async function loginStudent(nomeCompleto, senha, tipo, serie, sala) {
   return request('/api/alunos/login', {
     method: 'POST',
-    body: { nomeCompleto, senha },
+    body: { nomeCompleto, senha, tipo, serie, sala },
   });
 }
 

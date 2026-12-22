@@ -29,7 +29,8 @@ import {
   createBook as createBookApi,
   updateBook as updateBookApi,
   deleteBook as deleteBookApi,
-  logoutBibliotecario,
+  fetchSession,
+  logout,
   fetchStudents as fetchStudentsApi,
   updateStudent as updateStudentApi,
   deleteStudent as deleteStudentApi,
@@ -43,7 +44,7 @@ import {
   devolverEmprestimo as devolverEmprestimoApi,
 } from "../../services/api";
 
-const K_BOOKS = "leiasj_books_v1";
+
 
 // Fora do componente: função estável, sem re-criações desnecessárias
 function mapGoogleItem(item) {
@@ -62,9 +63,6 @@ function mapGoogleItem(item) {
     quantidade: 1,
   };
 }
-const K_USERS = "leiasj_users_v1";
-const K_LOANS = "leiasj_loans_v1";
-const K_LOGGED = "leiasj_logged_user";
 const K_NOTIFS = "leiasj_notifications_v1";
 
 export default function Bibliotecario() {
@@ -123,7 +121,7 @@ export default function Bibliotecario() {
     try {
       const dados = await fetchBooks();
       setBooks(dados);
-      localStorage.setItem(K_BOOKS, JSON.stringify(dados));
+
     } catch (error) {
       console.error("Erro ao carregar livros do banco", error);
     }
@@ -139,10 +137,10 @@ export default function Bibliotecario() {
       const alunos = (dadosAlunos || []).map((aluno) => ({
         id: aluno.id,
         nome: aluno.nomeCompleto,
-        tipo: "aluno",
+        tipo: aluno.tipo,
         serie: aluno.serie || "",
         sala: aluno.sala || "",
-        funcao: "",
+        funcao: aluno.funcao,
         codigo: "",
       }));
 
@@ -157,14 +155,7 @@ export default function Bibliotecario() {
         codigo: bibliotecario.codigo || "",
       }));
 
-      setUsers((prev) => {
-        const outros = prev.filter(
-          (u) => !["aluno", "bibliotecario"].includes(u.tipo)
-        );
-        const next = [...outros, ...bibliotecarios, ...alunos];
-        localStorage.setItem(K_USERS, JSON.stringify(next));
-        return next;
-      });
+      setUsers([...bibliotecarios, ...alunos]);
     } catch (error) {
       console.error("Erro ao carregar usuários do banco", error);
     }
@@ -183,11 +174,6 @@ export default function Bibliotecario() {
 
   // ===== Helpers =====
   const todayISO = () => new Date().toISOString().slice(0, 10);
-  const addDaysISO = (startISO, days) => {
-    const d = new Date(startISO);
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
-  };
   const isAtrasado = (prazo) => prazo && prazo < todayISO();
 
   const normalizarAno = (valor) => {
@@ -197,27 +183,29 @@ export default function Bibliotecario() {
 
   // ===== Init =====
   useEffect(() => {
-    const armazenados = JSON.parse(localStorage.getItem(K_BOOKS)) || [];
-    if (armazenados.length) {
-      setBooks(armazenados);
-    }
-    setUsers(JSON.parse(localStorage.getItem(K_USERS)) || []);
-    setBibliotecario(JSON.parse(localStorage.getItem(K_LOGGED)) || null);
-    setNotifs(JSON.parse(localStorage.getItem(K_NOTIFS)) || []);
-
-    carregarLivros();
-    carregarUsuarios();
-    carregarEmprestimos();
-  }, [carregarLivros, carregarUsuarios, carregarEmprestimos]);
+    let ativa = true;
+    fetchSession().then((user) => {
+      if (!ativa) return;
+      if (user.tipo !== "bibliotecario") return navigate("/login", { replace: true });
+      setBibliotecario({ nome: user.nomeCompleto });
+      setNotifs(JSON.parse(localStorage.getItem(K_NOTIFS)) || []);
+      carregarLivros();
+      carregarUsuarios();
+      carregarEmprestimos();
+    }).catch(() => {
+      if (ativa) navigate("/login", { replace: true });
+    });
+    return () => { ativa = false; };
+  }, [carregarLivros, carregarUsuarios, carregarEmprestimos, navigate]);
 
   const sair = async () => {
     if (window.confirm("Deseja realmente sair?")) {
       try {
-        await logoutBibliotecario();
+        await logout();
       } catch (error) {
-        console.error("Erro ao encerrar sessão", error);
+        return alert(error.message);
       }
-      localStorage.removeItem(K_LOGGED);
+      localStorage.removeItem(K_NOTIFS);
       navigate("/login");
     }
   };
@@ -294,10 +282,11 @@ export default function Bibliotecario() {
   }, [pushNotif, carregarEmprestimos]);
 
   useEffect(() => {
+    if (!bibliotecario) return;
     const interval = setInterval(checkLoansAndNotify, 8000);
     checkLoansAndNotify();
     return () => clearInterval(interval);
-  }, [checkLoansAndNotify]);
+  }, [bibliotecario, checkLoansAndNotify]);
 
   // ===== Livros =====
   const [sugestoes, setSugestoes] = useState([]);
@@ -546,7 +535,7 @@ export default function Bibliotecario() {
   const salvarSenha = async (u) => {
     if (!novaSenha || novaSenha.length < 4)
       return alert("A nova senha deve ter pelo menos 4 caracteres.");
-    if (u.tipo === "aluno") {
+    if (u.tipo === "aluno" || u.tipo === "funcionario") {
       try {
         await updateStudentApi(u.id, { senha: novaSenha });
         await carregarUsuarios();
@@ -574,19 +563,11 @@ export default function Bibliotecario() {
       return;
     }
 
-    const updated = users.map((usr) =>
-      usr.id === u.id ? { ...usr, senha: novaSenha } : usr
-    );
-    setUsers(updated);
-    localStorage.setItem(K_USERS, JSON.stringify(updated));
-    setEditingId(null);
-    setNovaSenha("");
-    alert(`Senha de "${u.nome}" atualizada!`);
   };
 
   const excluirUsuario = async (u) => {
     if (!window.confirm(`Excluir o usuário "${u.nome}"?`)) return;
-    if (u.tipo === "aluno") {
+    if (u.tipo === "aluno" || u.tipo === "funcionario") {
       try {
         await deleteStudentApi(u.id);
         await carregarUsuarios();
@@ -608,11 +589,9 @@ export default function Bibliotecario() {
       return;
     }
 
-    const updated = users.filter((x) => x.id !== u.id);
-    setUsers(updated);
-    localStorage.setItem(K_USERS, JSON.stringify(updated));
-    alert(`Usuário "${u.nome}" removido!`);
   };
+
+  if (!bibliotecario) return <p role="status">Verificando sessão…</p>;
 
   // Filtros usuários
   const filtrados = users.filter((u) =>

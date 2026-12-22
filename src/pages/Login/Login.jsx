@@ -17,6 +17,7 @@ export default function Login() {
   const [funcao, setFuncao] = useState("");
   const [senha, setSenha] = useState("");
   const [codigo, setCodigo] = useState("");
+  const [aguarde, setAguarde] = useState(false);
   const navigate = useNavigate();
 
   const funcoes = [
@@ -59,183 +60,26 @@ export default function Login() {
       return alert("A senha deve ter pelo menos 4 caracteres.");
 
     const nomeFormatado = nome.trim();
-    const nomeLower = nomeFormatado.toLowerCase();
-    const codigoFormatado = codigo.trim();
-
-    const key = "leiasj_users_v1";
-    const users = JSON.parse(localStorage.getItem(key)) || [];
-
-    if (modo === "cadastro") {
+    if (aguarde) return;
+    setAguarde(true);
+    try {
       if (tipo === "bibliotecario") {
-        alert("Somente administradores podem cadastrar bibliotecários.");
-        return;
-      }
-      if (tipo === "aluno") {
-        if (!serie || !sala)
-          return alert("Selecione a série e a sala do aluno.");
-
-        try {
-          const cadastro = await registerStudent({
-            nomeCompleto: nomeFormatado,
-            serie,
-            sala,
-            senha,
-          });
-          const alunoCadastrado = cadastro?.aluno || null;
-          const nomeAluno = alunoCadastrado?.nomeCompleto ?? nomeFormatado;
-          const serieAluno = alunoCadastrado?.serie ?? serie;
-          const salaAluno = alunoCadastrado?.sala ?? sala;
-          const novoAluno = {
-            id: alunoCadastrado?.id ?? Date.now(),
-            nome: nomeAluno,
-            tipo: "aluno",
-            senha,
-            serie: serieAluno,
-            sala: salaAluno,
-            funcao: "",
-            codigo: "",
-          };
-          const nextUsers = [
-            ...users.filter(
-              (u) =>
-                !(
-                  u.tipo === "aluno" &&
-                  (u.nome || "").toLowerCase() === nomeAluno.toLowerCase()
-                )
-            ),
-            novoAluno,
-          ];
-          localStorage.setItem(key, JSON.stringify(nextUsers));
-          alert(cadastro?.mensagem || "Cadastro realizado!");
-          setModo("login");
-        } catch (error) {
-          alert(error.message || "Falha ao cadastrar aluno.");
-        }
-        return;
-      }
-
-      const existe = users.find(
-        (u) => (u.nome || "").toLowerCase() === nomeLower && u.tipo === tipo
-      );
-      if (existe) return alert("Usuário já cadastrado.");
-
-      const novo = {
-        id: Date.now(),
-        nome: nomeFormatado,
-        tipo,
-        senha,
-        serie: "",
-        sala: "",
-        funcao,
-        codigo: codigoFormatado,
-      };
-      const nextUsers = [...users, novo];
-      localStorage.setItem(key, JSON.stringify(nextUsers));
-      alert("Cadastro realizado!");
-      setModo("login");
-      return;
-    }
-
-    if (tipo === "bibliotecario") {
-      if (!codigoFormatado)
-        return alert("Informe o código do bibliotecário.");
-
-      let resposta;
-      try {
-        resposta = await loginBibliotecario(
-          nomeFormatado,
-          codigoFormatado,
-          senha
-        );
-      } catch (error) {
-        return alert(error.message || "Falha ao realizar login.");
-      }
-
-      const bibliotecarioDados = resposta?.bibliotecario || null;
-      const nomeBibliotecario =
-        bibliotecarioDados?.nomeCompleto ?? nomeFormatado;
-      const codigoBibliotecario =
-        bibliotecarioDados?.codigo ?? codigoFormatado;
-      const idBibliotecario = bibliotecarioDados?.id ?? Date.now();
-
-      const usuarioBibliotecario = {
-        id: idBibliotecario,
-        nome: nomeBibliotecario,
-        tipo,
-        senha,
-        serie: "",
-        sala: "",
-        funcao: "",
-        codigo: codigoBibliotecario,
-      };
-
-      const nextUsers = [
-        ...users.filter(
-          (u) =>
-            !(
-              u.tipo === "bibliotecario" &&
-              (u.codigo || "").toLowerCase() ===
-                codigoBibliotecario.toLowerCase()
-            )
-        ),
-        usuarioBibliotecario,
-      ];
-      localStorage.setItem(key, JSON.stringify(nextUsers));
-      localStorage.setItem(
-        "leiasj_logged_user",
-        JSON.stringify(usuarioBibliotecario)
-      );
-      navigate("/bibliotecario");
-      return;
-    }
-
-    if (tipo === "aluno") {
-      try {
-        const aluno = await loginStudent(nomeFormatado, senha);
-        const nomeAluno = aluno?.nomeCompleto ?? nomeFormatado;
-        const serieAluno = aluno?.serie ?? serie;
-        const salaAluno = aluno?.sala ?? sala;
-        const usuarioLogado = {
-          id: aluno?.id ?? Date.now(),
-          nome: nomeAluno,
-          tipo: "aluno",
-          senha,
-          serie: serieAluno,
-          sala: salaAluno,
-          funcao: "",
-          codigo: "",
-        };
-        const nextUsers = [
-          ...users.filter(
-            (u) =>
-              !(
-                u.tipo === "aluno" &&
-                (u.nome || "").toLowerCase() === nomeAluno.toLowerCase()
-              )
-          ),
-          usuarioLogado,
-        ];
-        localStorage.setItem(key, JSON.stringify(nextUsers));
-        localStorage.setItem(
-          "leiasj_logged_user",
-          JSON.stringify(usuarioLogado)
-        );
+        await loginBibliotecario(nomeFormatado, codigo.trim(), senha);
+        navigate("/bibliotecario");
+      } else if (modo === "cadastro") {
+        await registerStudent({ nomeCompleto: nomeFormatado, serie, sala, senha, funcao });
+        setSenha("");
+        setModo("login");
+        alert("Cadastro realizado. Entre com sua senha.");
+      } else {
+        await loginStudent(nomeFormatado, senha, tipo, serie, sala);
         navigate("/usuario");
-      } catch (error) {
-        alert(error.message || "Falha ao realizar login.");
       }
-      return;
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setAguarde(false);
     }
-
-    const user = users.find(
-      (u) =>
-        (u.nome || "").toLowerCase() === nomeLower &&
-        u.senha === senha &&
-        u.tipo === tipo
-    );
-    if (!user) return alert("Usuário ou senha inválidos.");
-    localStorage.setItem("leiasj_logged_user", JSON.stringify(user));
-    navigate("/usuario");
   }
 
   return (
@@ -267,6 +111,7 @@ export default function Login() {
           )}
         </div>
 
+        <p className="small text-secondary">Demonstração com dados temporários. Use nome fictício e uma senha exclusiva para o teste.</p>
         <form onSubmit={handleSubmit}>
           {/* Tipo de usuário */}
           <div className="mb-3 tipo-user">
@@ -377,8 +222,8 @@ export default function Login() {
             required
           />
 
-          <button type="submit" className="btn btn-warning w-100 fw-semibold">
-            {modo === "login" ? "Entrar" : "Cadastrar"}
+          <button disabled={aguarde} type="submit" className="btn btn-warning w-100 fw-semibold">
+            {aguarde ? "Conectando à biblioteca…" : modo === "login" ? "Entrar" : "Cadastrar"}
           </button>
         </form>
       </div>
