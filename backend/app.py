@@ -1,12 +1,9 @@
 import importlib.util
 import os
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
-
-from flask_cors import CORS
-
 
 def _ensure_flask_installed() -> None:
     """Garante que o Flask esteja disponível antes de iniciar a aplicação."""
@@ -30,8 +27,11 @@ try:  # Permite executar como pacote (backend.app) ou script direto.
 except ImportError:  # pragma: no cover - fallback quando executado diretamente
     from init_db import criar_banco
 
-app = Flask(__name__, static_folder='static', static_url_path='')
-app.secret_key = os.environ['FLASK_SECRET_KEY']
+app = Flask(__name__, static_folder=str(Path(__file__).resolve().parents[1] / 'dist'), static_url_path='')
+app.secret_key = os.getenv('FLASK_SECRET_KEY')
+if not app.secret_key:
+    raise RuntimeError('Defina FLASK_SECRET_KEY antes de iniciar o servidor.')
+app.config['MAX_CONTENT_LENGTH'] = 3 * 1024 * 1024
 
 PRAZO_EMPRESTIMO_DIAS = 14
 
@@ -74,8 +74,8 @@ if enable_cross_site_cookies:
         default=True,
     )
 else:
-    app.config.setdefault('SESSION_COOKIE_SAMESITE', 'Lax')
-    app.config.setdefault('SESSION_COOKIE_SECURE', False)
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_SECURE'] = _truthy(os.getenv('SESSION_COOKIE_SECURE'))
 
 DB = os.environ.get('DATABASE_PATH', 'biblioteca.db')
 if Path(DB).parent != Path('.'):
@@ -128,6 +128,8 @@ def row_to_aluno(row):
         'id': row['id'],
         'nomeCompleto': row['nome_completo'],
         'serie': row['serie'],
+        'funcao': row['funcao'] or '',
+        'tipo': 'funcionario' if row['funcao'] else 'aluno',
         'sala': row['sala'],
     }
 
@@ -159,6 +161,36 @@ def row_to_emprestimo(row):
     }
 
 
+@app.get('/api/health')
+def health():
+    try:
+        with sqlite3.connect(f'{Path(DB).resolve().as_uri()}?mode=ro', uri=True) as conn:
+            conn.execute('SELECT 1 FROM livros LIMIT 1')
+    except sqlite3.Error:
+        return jsonify(status='unavailable'), 503
+    return jsonify(status='ok')
+
+
+@app.get('/api/sessao')
+def sessao():
+    with conectar() as conn:
+        if 'bibliotecario_id' in session:
+            row = conn.execute('SELECT * FROM bibliotecarios WHERE id = ?',
+                               (session['bibliotecario_id'],)).fetchone()
+            if row:
+                return jsonify(tipo='bibliotecario', **row_to_bibliotecario(row))
+        elif 'aluno_id' in session:
+            row = conn.execute('SELECT * FROM alunos WHERE id = ?',
+                               (session['aluno_id'],)).fetchone()
+            if row:
+                return jsonify(row_to_aluno(row))
+    session.clear()
+    return jsonify(erro='Entre novamente para continuar.'), 401
+
+
+@app.get('/login')
+@app.get('/usuario')
+@app.get('/bibliotecario')
 @app.route('/')
 def index():
     if app.static_folder:
@@ -200,6 +232,7 @@ def login_bibliotecario():
     if not row or not check_password_hash(row['senha'], senha):
         return jsonify({'erro': 'Bibliotecário não encontrado ou dados inválidos.'}), 401
 
+    session.clear()
     session['bibliotecario_id'] = row['id']
     session['bibliotecario_nome'] = row['nome_completo']
 
@@ -226,7 +259,7 @@ def _listar_alunos():
         like_term = f'%{busca}%'
         cur.execute(
             '''
-            SELECT id, nome_completo, serie, sala
+            SELECT id, nome_completo, serie, sala, funcao
             FROM alunos
             WHERE lower(nome_completo) LIKE ?
             ORDER BY nome_completo COLLATE NOCASE
@@ -236,7 +269,7 @@ def _listar_alunos():
     else:
         cur.execute(
             '''
-            SELECT id, nome_completo, serie, sala
+            SELECT id, nome_completo, serie, sala, funcao
             FROM alunos
             ORDER BY nome_completo COLLATE NOCASE
             '''
@@ -254,12 +287,16 @@ def _cadastrar_aluno():
     sala = (data.get('sala') or '').strip()
     senha = data.get('senha') or ''
 
-    if not nome or not serie or not sala or not senha:
+    funcao = (data.get('funcao') or '').strip() or None
+    if funcao:
+        serie = sala = ''
+    if not nome or not senha or (not funcao and (not serie or not sala)):
         return jsonify({'erro': 'Nome, série, sala e senha são obrigatórios.'}), 400
     if len(senha) < 4:
         return jsonify({'erro': 'A senha deve ter pelo menos 4 caracteres.'}), 400
 
     conn = conectar()
+    conn.execute('BEGIN IMMEDIATE')
     cur = conn.cursor()
     cur.execute(
         '''
@@ -277,16 +314,16 @@ def _cadastrar_aluno():
 
     cur.execute(
         '''
-        INSERT INTO alunos (nome_completo, serie, sala, senha)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO alunos (nome_completo, serie, sala, senha, funcao)
+        VALUES (?, ?, ?, ?, ?)
         ''',
-        (nome, serie, sala, generate_password_hash(senha)),
+        (nome, serie, sala, generate_password_hash(senha), funcao),
     )
     aluno_id = cur.lastrowid
     conn.commit()
 
     cur.execute(
-        'SELECT id, nome_completo, serie, sala FROM alunos WHERE id = ?',
+        'SELECT id, nome_completo, serie, sala, funcao FROM alunos WHERE id = ?',
         (aluno_id,),
     )
     aluno = cur.fetchone()
@@ -359,7 +396,7 @@ def atualizar_aluno(aluno_id):
     conn.commit()
 
     cur.execute(
-        'SELECT id, nome_completo, serie, sala FROM alunos WHERE id = ?',
+        'SELECT id, nome_completo, serie, sala, funcao FROM alunos WHERE id = ?',
         (aluno_id,),
     )
     aluno = cur.fetchone()
@@ -396,22 +433,24 @@ def login_aluno():
     if not nome or not senha:
         return jsonify({'erro': 'Nome completo e senha são obrigatórios.'}), 400
 
-    conn = conectar()
-    cur = conn.cursor()
-    cur.execute(
-        '''
-        SELECT id, nome_completo, serie, sala, senha
-        FROM alunos
-        WHERE lower(nome_completo) = lower(?)
-        ''',
-        (nome,),
-    )
-    aluno = cur.fetchone()
-    conn.close()
+    funcionario = data.get('tipo') == 'funcionario'
+    params = [nome, funcionario]
+    sql = """SELECT * FROM alunos WHERE lower(nome_completo) = lower(?)
+             AND (funcao IS NOT NULL) = ?"""
+    for campo in ('serie', 'sala'):
+        if not funcionario and data.get(campo):
+            sql += f' AND {campo} = ?'
+            params.append(data[campo])
+    with conectar() as conn:
+        candidatos = conn.execute(sql + ' LIMIT 2', params).fetchall()
+    if len(candidatos) > 1:
+        return jsonify(erro='Informe a série e a sala para identificar sua turma.'), 409
+    if not candidatos or not check_password_hash(candidatos[0]['senha'], senha):
+        return jsonify(erro='Nome, turma ou senha incorretos.'), 401
 
-    if not aluno or not check_password_hash(aluno['senha'], senha):
-        return jsonify({'erro': 'Aluno não encontrado ou senha incorreta.'}), 401
-
+    aluno = candidatos[0]
+    session.clear()
+    session['aluno_id'] = aluno['id']
     return jsonify(row_to_aluno(aluno))
 
 
@@ -600,10 +639,10 @@ def modificar_bibliotecario(bibliotecario_id):
     return _excluir_bibliotecario(bibliotecario_id)
 
 
+@app.post('/api/logout')
 @app.route('/logout', methods=['POST'])
 def logout():
-    session.pop('bibliotecario_id', None)
-    session.pop('bibliotecario_nome', None)
+    session.clear()
     return jsonify({'mensagem': 'Logout realizado'})
 
 
@@ -800,6 +839,8 @@ def listar_emprestimos():
 
 @app.route('/api/alunos/<int:aluno_id>/emprestimos', methods=['GET'])
 def listar_emprestimos_do_aluno(aluno_id):
+    if session.get('aluno_id') != aluno_id and 'bibliotecario_id' not in session:
+        return jsonify(erro='Acesso negado.'), 403
     """Rota usada pelo próprio aluno para ver seus pedidos/empréstimos."""
     conn = conectar()
     cur = conn.cursor()
@@ -817,12 +858,15 @@ def solicitar_emprestimo():
     """O aluno solicita o empréstimo de um livro disponível."""
     data = request.get_json() or {}
     livro_id = data.get('livroId')
-    aluno_id = data.get('alunoId')
+    aluno_id = session.get('aluno_id')
+    if not aluno_id or data.get('alunoId', aluno_id) != aluno_id:
+        return jsonify(erro='Entre como leitor para solicitar um livro.'), 403
 
     if not livro_id or not aluno_id:
         return jsonify({'erro': 'livroId e alunoId são obrigatórios.'}), 400
 
     conn = conectar()
+    conn.execute('BEGIN IMMEDIATE')
     cur = conn.cursor()
 
     cur.execute('SELECT id, quantidade FROM livros WHERE id = ?', (livro_id,))
@@ -850,7 +894,7 @@ def solicitar_emprestimo():
         conn.close()
         return jsonify({'erro': 'Você já tem uma solicitação em andamento para este livro.'}), 409
 
-    agora = datetime.utcnow().isoformat(timespec='seconds')
+    agora = datetime.now(timezone.utc).isoformat(timespec='seconds')
     cur.execute(
         '''
         INSERT INTO emprestimos (livro_id, aluno_id, status, data_solicitacao)
@@ -875,6 +919,7 @@ def solicitar_emprestimo():
 @login_obrigatorio
 def aprovar_emprestimo(emprestimo_id):
     conn = conectar()
+    conn.execute('BEGIN IMMEDIATE')
     cur = conn.cursor()
 
     cur.execute('SELECT * FROM emprestimos WHERE id = ?', (emprestimo_id,))
@@ -892,7 +937,7 @@ def aprovar_emprestimo(emprestimo_id):
         conn.close()
         return jsonify({'erro': 'Livro indisponível no momento.'}), 409
 
-    hoje = datetime.utcnow()
+    hoje = datetime.now(timezone.utc)
     prazo = (hoje + timedelta(days=PRAZO_EMPRESTIMO_DIAS)).date().isoformat()
 
     cur.execute(
@@ -919,6 +964,7 @@ def aprovar_emprestimo(emprestimo_id):
 @login_obrigatorio
 def rejeitar_emprestimo(emprestimo_id):
     conn = conectar()
+    conn.execute('BEGIN IMMEDIATE')
     cur = conn.cursor()
     cur.execute('SELECT status FROM emprestimos WHERE id = ?', (emprestimo_id,))
     emprestimo = cur.fetchone()
@@ -942,6 +988,7 @@ def rejeitar_emprestimo(emprestimo_id):
 @login_obrigatorio
 def devolver_emprestimo(emprestimo_id):
     conn = conectar()
+    conn.execute('BEGIN IMMEDIATE')
     cur = conn.cursor()
     cur.execute('SELECT * FROM emprestimos WHERE id = ?', (emprestimo_id,))
     emprestimo = cur.fetchone()
@@ -952,7 +999,7 @@ def devolver_emprestimo(emprestimo_id):
         conn.close()
         return jsonify({'erro': 'Apenas empréstimos ativos podem ser devolvidos.'}), 409
 
-    hoje = datetime.utcnow().date().isoformat()
+    hoje = datetime.now(timezone.utc).date().isoformat()
     cur.execute(
         "UPDATE emprestimos SET status = 'Devolvido', data_devolucao = ? WHERE id = ?",
         (hoje, emprestimo_id),
@@ -984,9 +1031,4 @@ def excluir_emprestimo(emprestimo_id):
 
 
 if __name__ == '__main__':
-    if not os.path.exists(DB):
-        print('Banco não encontrado. Criando automaticamente...')
-        from init_db import criar_banco
-
-        criar_banco()
-    app.run(debug=True)
+    app.run(port=int(os.getenv('PORT', '5000')))

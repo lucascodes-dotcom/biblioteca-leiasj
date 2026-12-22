@@ -88,6 +88,7 @@ def criar_banco(db_path=None):
             ('nome_completo', "TEXT NOT NULL DEFAULT ''"),
             ('serie', "TEXT NOT NULL DEFAULT ''"),
             ('sala', "TEXT NOT NULL DEFAULT ''"),
+            ('funcao', 'TEXT'),
             ('senha', "TEXT NOT NULL DEFAULT ''"),
         ],
     )
@@ -123,7 +124,7 @@ def criar_banco(db_path=None):
             livros,
         )
 
-    cur.execute('DROP TABLE IF EXISTS usuarios')
+
 
     cur.execute(
         '''
@@ -163,6 +164,20 @@ def criar_banco(db_path=None):
     )
 
     conn.commit()
+
+    # Uma conta só é criada quando o operador define as três variáveis.
+    nome = os.getenv("ADMIN_NOME", "").strip()
+    codigo = os.getenv("ADMIN_CODIGO", "").strip()
+    senha = os.getenv("ADMIN_SENHA", "")
+    if nome and codigo and senha and not cur.execute(
+        "SELECT 1 FROM bibliotecarios LIMIT 1"
+    ).fetchone():
+        if len(senha) < 12:
+            raise ValueError("ADMIN_SENHA precisa de pelo menos 12 caracteres")
+        cur.execute(
+            "INSERT OR IGNORE INTO bibliotecarios (nome_completo, codigo, senha) VALUES (?, ?, ?)",
+            (nome, codigo, generate_password_hash(senha)),
+        )
 
     # Upgrade de segurança: converte qualquer senha antiga em texto puro para hash
     _migrar_senhas_para_hash(cur, 'alunos')
