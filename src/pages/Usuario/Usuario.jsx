@@ -236,7 +236,7 @@ export default function Usuario({ visitante = false }) {
             const status = statusDoLivro(livro.id);
             return (
               <div key={livro.id} className="livro-card">
-                <Capa key={livro.capa} url={livro.capa} />
+                <Capa key={livro.capa} livro={livro} />
                 <h4 title={livro.titulo}>{livro.titulo}</h4>
                 <p className="autor">{livro.autor}</p>
                 <p>

@@ -40,6 +40,15 @@ class Biblioteca(unittest.TestCase):
         self.assertNotIn('senha', res.json)
         return res.json['id']
 
+    def test_capas_do_acervo_e_prioridade_da_capa_manual(self):
+        livros = self.client.get('/api/livros').json
+        self.assertEqual(len(livros), 10)
+        for livro in livros:
+            self.assertRegex(livro['capa'], r'^https://covers.openlibrary.org/b/isbn/\d{13}-M\.jpg\?default=false$')
+        with sqlite3.connect(api.DB) as db:
+            db.execute("UPDATE livros SET capa = 'manual' WHERE titulo = 'Dom Casmurro'")
+        self.assertEqual(self.client.get('/api/livros?busca=Casmurro').json[0]['capa'], 'manual')
+
     def test_inicializacao_preserva_dados(self):
         with sqlite3.connect(api.DB) as con:
             con.execute('CREATE TABLE usuarios (nome TEXT)')

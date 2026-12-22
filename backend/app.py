@@ -110,14 +110,33 @@ def login_obrigatorio(func):
     return wrapper
 
 
+# Identifica a edição de referência sem alterar registros existentes.
+ISBN_ACERVO = {
+    ('Dom Casmurro', 'Machado de Assis'): '9788580700688',
+    ('O Alquimista', 'Paulo Coelho'): '9788584390670',
+    ('Capitães da Areia', 'Jorge Amado'): '9788535911695',
+    ('Vidas Secas', 'Graciliano Ramos'): '9786556125404',
+    ('Memórias Póstumas de Brás Cubas', 'Machado de Assis'): '9788534923224',
+    ('A Hora da Estrela', 'Clarice Lispector'): '9788532530660',
+    ('Grande Sertão: Veredas', 'Guimarães Rosa'): '9788535931983',
+    ('O Cortiço', 'Aluísio Azevedo'): '9788534919678',
+    ('Iracema', 'José de Alencar'): '9788534923682',
+    ('A Moreninha', 'Joaquim Manuel de Macedo'): '9788577992447',
+}
+
+
 def row_to_livro(row):
+    isbn = ISBN_ACERVO.get((row['titulo'], row['autor']))
+    capa = row['capa'] or ''
+    if not capa and isbn:
+        capa = f'https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg?default=false'
     return {
         'id': row['id'],
         'titulo': row['titulo'],
         'autor': row['autor'] or '',
         'genero': row['genero'] or '',
         'quantidade': row['quantidade'] if row['quantidade'] is not None else 0,
-        'capa': row['capa'] or '',
+        'capa': capa,
         'ano': row['ano'],
     }
 

@@ -267,16 +267,5 @@
   color: #0c1a35;
 }
 .filtros-acervo input[type="checkbox"] { width: auto; accent-color: #24559f; }
-.capa-padrao {
-  width: 100px;
-  height: 150px;
-  margin: 0 auto;
-  display: grid;
-  place-items: center;
-  color: #ffdd55;
-  background: linear-gradient(135deg, #21457d, #3771c8);
-  border-left: 6px solid #193d74;
-  border-radius: 3px 8px 8px 3px;
-}
 .usuario-header, .usuario-info { flex-wrap: wrap; gap: 12px; }
 .livro-card, .usuario-info { overflow-wrap: anywhere; }

@@ -836,7 +836,7 @@ export default function Bibliotecario() {
               <div className="livros-grid">
                 {resultados.map((livro) => (
                   <div key={livro.id} className="livro-card">
-                    <Capa key={livro.capa} url={livro.capa} />
+                    <Capa key={livro.capa} livro={livro} />
                     <h5 title={livro.titulo}>{livro.titulo}</h5>
                     <p className="autor">{livro.autor}</p>
                     {livro.genero && <p className="genero">{livro.genero}</p>}
@@ -860,7 +860,7 @@ export default function Bibliotecario() {
               ) : (
                 books.map((b) => (
                   <div key={b.id} className="livro-card">
-                    <Capa key={b.capa} url={b.capa} />
+                    <Capa key={b.capa} livro={b} />
                     {editId === b.id ? (
                       <>
                         <input
