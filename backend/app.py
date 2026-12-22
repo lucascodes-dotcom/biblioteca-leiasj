@@ -125,11 +125,24 @@ ISBN_ACERVO = {
 }
 
 
+# Algumas edições não têm imagem vinculada ao ISBN na Open Library.
+CAPAS_POR_ISBN = {
+    '9788580700688': 647501,
+    '9786556125404': 12369687,
+    '9788534923224': 123152,
+    '9788534919678': 13938346,
+    '9788534923682': 2664651,
+    '9788577992447': 15203760,
+}
+
+
 def row_to_livro(row):
     isbn = ISBN_ACERVO.get((row['titulo'], row['autor']))
     capa = row['capa'] or ''
     if not capa and isbn:
-        capa = f'https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg?default=false'
+        identificador = CAPAS_POR_ISBN.get(isbn)
+        chave = f'id/{identificador}' if identificador else f'isbn/{isbn}'
+        capa = f'https://covers.openlibrary.org/b/{chave}-M.jpg?default=false'
     return {
         'id': row['id'],
         'titulo': row['titulo'],
