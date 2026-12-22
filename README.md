@@ -1,71 +1,47 @@
-# Biblioteca Escolar (LeiaSJ) — Guia de Execução e Deploy
-Em andamento. Nesta cópia, foram removidos o usuário inicial e a chave padrão. Configure `FLASK_SECRET_KEY` no ambiente e defina uma conta inicial antes de usar. Não testado após essas alterações.
+# LeiaSJ
 
-Projeto com **backend em Flask + SQLite** e **frontend em React (Vite)** para uma biblioteca escolar.
+Biblioteca escolar de demonstração em React, Flask e SQLite. A rota `/catalogo` permite pesquisar dez obras de exemplo por título, autor ou gênero sem criar conta. Experimente buscar **capitaes** e filtrar por disponibilidade.
 
-## 1. Pré-requisitos
-- Python 3.10+
-- Node.js 18+ (com `npm`)
-- Git e uma conta no GitHub
+## Como experimentar
 
-## 2. Rodando localmente
+1. Entre como visitante ou crie um aluno com nome fictício, série, sala e uma senha exclusiva para o teste. O cadastro de funcionário usa a função e também dá acesso de leitor.
+2. Faça login e solicite um livro. O pedido fica pendente até a aprovação. Recarregue a página para conferir a sessão.
+3. Com um bibliotecário configurado, abra **Empréstimos**, aprove o pedido e registre a devolução. O estoque diminui na aprovação e volta na devolução.
 
-### Backend (Flask)
-```bash
+O navegador utiliza o cookie de sessão do Flask. Os cadastros antigos que existiam apenas no navegador precisam ser refeitos. A aplicação remove as antigas cópias locais de credenciais.
+
+## Execução local
+
+Use Python 3.12, Node.js 22 e um ambiente virtual. Na raiz do projeto, em um shell POSIX, execute
+
+```sh
 python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python backend/app.py
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+npm ci --include=dev
+npm run build
+export FLASK_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+python -m flask --app wsgi run
 ```
-A API sobe em `http://localhost:5000`. O banco `biblioteca.db` é criado automaticamente. A conta inicial foi removida desta cópia; será preciso configurá-la antes do uso.
 
-### Frontend (React/Vite)
-Em outro terminal:
-```bash
-npm install
-npm run dev
+Abra http://127.0.0.1:5000. Para editar React com recarga automática, rode também `npm run dev`. O Vite encaminha `/api` ao Flask na porta 5000. Mantenha `VITE_API_URL` vazio para usar a mesma origem.
+
+O banco local padrão é `biblioteca.db`. Para escolher outro caminho, defina `DATABASE_PATH` antes de iniciar. Para criar o primeiro bibliotecário em um banco sem administradores, configure no ambiente privado `ADMIN_NOME`, `ADMIN_CODIGO` e `ADMIN_SENHA` (mínimo de 12 caracteres). Remova essas variáveis após a criação se o banco for persistente. Nunca coloque credenciais no código ou em variáveis VITE.
+
+## Demonstração no Render
+
+O Blueprint `render.yaml` configura um único serviço web Free. O Gunicorn entrega a interface compilada e a API no mesmo domínio. O script `sh start-demo.sh` renova a chave de sessão a cada inicialização. Não há senha de administrador padrão. Sem as variáveis de administrador, visitantes podem consultar, criar leitores e enviar pedidos, mas não aprová-los.
+
+**Use somente dados fictícios.** O arquivo SQLite em `/tmp/leiasj` é temporário. Contas, empréstimos e alterações podem sumir com a suspensão, reinicialização ou publicação. O primeiro acesso após inatividade pode demorar. Consulte os [limites do Render Free](https://render.com/docs/free).
+
+A Vercel é opcional e hospeda apenas a interface nesta configuração. Para separar os serviços, defina `VITE_API_URL` no build da interface, `FRONTEND_ORIGIN` com a origem HTTPS exata no Flask e habilite `ENABLE_CROSS_SITE_COOKIES` e `SESSION_COOKIE_SECURE`. Restrições de cookies entre sites podem impedir o login. Prefira a origem única.
+
+## Verificações
+
+```sh
+python -m unittest discover -s tests -v
+npm run lint
+npm run build
 ```
-Acesse `http://localhost:5173`. Em desenvolvimento, o Vite já redireciona `/api` para `http://localhost:5000` (veja `vite.config.js`), então não precisa configurar nada extra.
 
-## 3. Deploy gratuito — Backend no Render
-1. Suba o projeto para um repositório no GitHub.
-2. Acesse [render.com](https://render.com), crie uma conta e clique em **New + → Web Service**.
-3. Conecte o repositório. O Render detecta o `render.yaml` automaticamente e usa:
-   - **Build Command:** `pip install --root-user-action=ignore -r requirements.txt`
-   - **Start Command:** `gunicorn backend.app:app`
-4. As variáveis de ambiente já vêm definidas no `render.yaml`:
-   - `FLASK_SECRET_KEY` (gerada automaticamente)
-   - `DATABASE_PATH=/var/data/biblioteca.db`
-   - `FRONTEND_ORIGIN` — depois que tiver o domínio da Vercel (passo 4), edite essa variável trocando `https://seu-site.vercel.app` pelo domínio real, mantendo `http://localhost:5173` para desenvolvimento.
-   - `ENABLE_CROSS_SITE_COOKIES=true` e `SESSION_COOKIE_SECURE=true` (necessários para a sessão funcionar entre Render e Vercel).
-5. O `render.yaml` já configura um **Persistent Disk** de 1 GB em `/var/data`, garantindo que o SQLite não se perca a cada deploy.
-6. Clique em **Apply/Create** e aguarde o deploy. Copie a URL pública gerada, por exemplo:
-   `https://biblioteca-backend.onrender.com`
-
-> Plano gratuito do Render "dorme" depois de um tempo sem uso e demora alguns segundos para acordar na primeira chamada — normal.
-
-## 4. Deploy gratuito — Frontend na Vercel
-1. Acesse [vercel.com](https://vercel.com) e clique em **Add New… → Project**, conectando o mesmo repositório.
-2. Mantenha o preset **Vite** e deixe **Root Directory** vazio (ou `.`) — o `package.json` está na raiz.
-3. Comandos (preenchidos automaticamente):
-   - **Install Command:** `npm install`
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-4. Em **Environment Variables**, adicione:
-   - `VITE_API_URL` = URL pública do backend no Render (ex.: `https://biblioteca-backend.onrender.com`)
-5. Faça o deploy. A Vercel vai gerar um domínio `https://seu-projeto.vercel.app`.
-6. **Volte ao Render** e atualize a variável `FRONTEND_ORIGIN` com esse domínio real (separado por vírgula de `http://localhost:5173`), depois clique em "Manual Deploy" para reiniciar o backend com a nova configuração de CORS.
-
-## 5. Checklist final
-- [ ] Backend no ar no Render, URL pública funcionando (`/api/livros` deve responder em JSON)
-- [ ] `VITE_API_URL` configurada na Vercel apontando para essa URL
-- [ ] `FRONTEND_ORIGIN` no Render contendo o domínio real da Vercel
-- [ ] Login do bibliotecário configurado e testado
-
-
-## 6. Onde tudo roda localmente
-- **Frontend dev:** `http://localhost:5173`
-- **Frontend build (preview):** `npm run build && npm run preview` → `http://localhost:4173`
-- **Backend Flask:** `http://localhost:5000`
-
-Mantenha backend e frontend rodando em terminais separados durante o desenvolvimento local.
+Os testes usam bancos temporários. Consulte `GET /api/health` para verificar a leitura do banco, `GET /api/livros` para o catálogo e `GET /api/sessao` para o perfil autenticado. A saída usa `POST /api/logout`.
