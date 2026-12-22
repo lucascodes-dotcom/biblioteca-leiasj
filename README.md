@@ -45,3 +45,11 @@ npm run build
 ```
 
 Os testes usam bancos temporários. Consulte `GET /api/health` para verificar a leitura do banco, `GET /api/livros` para o catálogo e `GET /api/sessao` para o perfil autenticado. A saída usa `POST /api/logout`.
+
+## Demonstração independente na Vercel
+
+Outra opção é publicar a interface compilada junto com a função Flask. Após o build sem VITE_API_URL, execute `python scripts/preparar_vercel.py ../leiasj-demo` com um caminho novo e publique essa pasta usando o preset Flask. Cada processo da função tem um SQLite temporário e sua própria chave de sessão. Ao mudar de instância ou reiniciar, o acesso e os cadastros podem ser perdidos. Para demonstrar operações entre usuários, prefira o serviço único ou a execução local.
+
+## Capas
+
+O catálogo preserva imagens cadastradas e tenta localizar as dez obras iniciais por ISBN na [Open Library](https://openlibrary.org/dev/docs/api/covers). Se a capa estiver ausente ou falhar, o navegador consulta o Google Books por título e autor. Sem uma imagem válida, aparece uma composição local com título e autoria. Teste a seleção com `node --test tests/capas.test.js`.
