@@ -1,3 +1,4 @@
+import Capa from "../../components/Capa";
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, User, AlertTriangle, Clock } from "lucide-react";
@@ -10,7 +11,13 @@ import {
   fetchEmprestimosDoAluno,
 } from "../../services/api";
 
-export default function Usuario() {
+function normalizar(texto) {
+  return (texto || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
+export default function Usuario({ visitante = false }) {
+  const [busca, setBusca] = useState("");
+  const [disponiveis, setDisponiveis] = useState(false);
   const [livros, setLivros] = useState([]);
   const [usuario, setUsuario] = useState(null);
   const [meusEmprestimos, setMeusEmprestimos] = useState([]);
@@ -29,9 +36,9 @@ export default function Usuario() {
     setErro("");
     async function carregar() {
       try {
-        const leitor = await fetchSession();
+        const leitor = visitante ? null : await fetchSession();
         if (!ativa) return;
-        if (leitor.tipo === "bibliotecario") return navigate("/bibliotecario", { replace: true });
+        if (leitor?.tipo === "bibliotecario") return navigate("/bibliotecario", { replace: true });
         setUsuario(leitor);
         const dados = await fetchBooks();
         if (ativa) setLivros(dados);
@@ -45,7 +52,7 @@ export default function Usuario() {
     }
     carregar();
     return () => { ativa = false; };
-  }, [navigate, tentativa]);
+  }, [navigate, tentativa, visitante]);
 
   // === Carrega meus empréstimos reais do backend ===
   const carregarMeusEmprestimos = useCallback(async () => {
@@ -54,12 +61,13 @@ export default function Usuario() {
       const dados = await fetchEmprestimosDoAluno(usuario.id);
       setMeusEmprestimos(dados);
 
-      const hoje = new Date();
+      const agora = new Date();
+      const hoje = Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate());
       const avisos = [];
       dados.forEach((e) => {
         if (e.status === "Emprestado" && e.prazo) {
           const diff = Math.ceil(
-            (new Date(e.prazo) - hoje) / (1000 * 60 * 60 * 24)
+            (Date.parse(e.prazo.slice(0, 10)) - hoje) / (1000 * 60 * 60 * 24)
           );
           if (diff <= 3) {
             avisos.push({ id: e.id, livro: e.livroTitulo, dias: diff });
@@ -81,7 +89,7 @@ export default function Usuario() {
 
   // === Solicitação de empréstimo (agora salva no banco de dados real) ===
   const handleSolicitar = async (livro) => {
-    if (!usuario) return alert("Você precisa estar logado para solicitar.");
+    if (!usuario) return navigate("/login");
     if (Number(livro.quantidade) <= 0) {
       alert(`O livro "${livro.titulo}" não está disponível no momento.`);
       return;
@@ -116,10 +124,17 @@ export default function Usuario() {
     }
   };
 
+  const termo = normalizar(busca);
+  const resultados = livros.filter(livro =>
+    (!disponiveis || Number(livro.quantidade) > 0) &&
+    [livro.titulo, livro.autor, livro.genero].some(campo => normalizar(campo).includes(termo))
+  );
+
   return (
     <div className="usuario-page">
       <header className="usuario-header">
         <h2>Catálogo de Livros</h2>
+        {visitante && <button className="btn-sair" onClick={() => navigate("/login")}>Entrar</button>}
         {usuario && (
           <div className="usuario-info">
             <div className="user-icon">
@@ -193,7 +208,7 @@ export default function Usuario() {
                 <li key={e.id}>
                   <b>{e.livroTitulo}</b> — devolver até{" "}
                   {e.prazo
-                    ? new Date(e.prazo).toLocaleDateString("pt-BR")
+                    ? e.prazo.slice(0, 10).split("-").reverse().join("/")
                     : "—"}
                 </li>
               ))}
@@ -201,24 +216,27 @@ export default function Usuario() {
         </div>
       )}
 
+      {!carregando && !erro && (
+        <div className="filtros-acervo">
+          <input type="search" aria-label="Buscar no catálogo" placeholder="Título, autor ou gênero"
+            value={busca} onChange={e => setBusca(e.target.value)} />
+          <label><input type="checkbox" checked={disponiveis}
+            onChange={e => setDisponiveis(e.target.checked)} /> Somente disponíveis</label>
+          <span role="status">{resultados.length} de {livros.length} livros</span>
+        </div>
+      )}
       {carregando ? <p role="status">Carregando catálogo…</p> : erro ? (
         <div role="alert">{erro} <button onClick={() => setTentativa(t => t + 1)}>Tentar novamente</button></div>
-      ) : livros.length === 0 ? (
-        <p className="texto-vazio">Nenhum livro disponível no momento.</p>
+      ) : resultados.length === 0 ? (
+        <p className="texto-vazio">Nenhum livro encontrado. Tente outra busca ou remova o filtro.</p>
       ) : (
         <div className="livros-grid">
-          {livros.map((livro) => {
+          {resultados.map((livro) => {
             const indisponivel = Number(livro.quantidade) <= 0;
             const status = statusDoLivro(livro.id);
             return (
               <div key={livro.id} className="livro-card">
-                <img
-                  src={
-                    livro.capa ||
-                    "https://via.placeholder.com/120x160?text=Sem+Capa"
-                  }
-                  alt={livro.titulo}
-                />
+                <Capa key={livro.capa} url={livro.capa} />
                 <h4 title={livro.titulo}>{livro.titulo}</h4>
                 <p className="autor">{livro.autor}</p>
                 <p>
@@ -250,7 +268,7 @@ export default function Usuario() {
                     ? "Enviando..."
                     : indisponivel
                     ? "Indisponível"
-                    : "Solicitar Empréstimo"}
+                    : visitante ? "Entrar para solicitar" : "Solicitar Empréstimo"}
                 </button>
               </div>
             );

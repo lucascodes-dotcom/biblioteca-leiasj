@@ -248,3 +248,35 @@
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 }
+
+.filtros-acervo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+  font-size: 15px;
+}
+.filtros-acervo input[type="search"] {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid #6686ac;
+  border-radius: 10px;
+  background: white;
+  color: #0c1a35;
+}
+.filtros-acervo input[type="checkbox"] { width: auto; accent-color: #24559f; }
+.capa-padrao {
+  width: 100px;
+  height: 150px;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  color: #ffdd55;
+  background: linear-gradient(135deg, #21457d, #3771c8);
+  border-left: 6px solid #193d74;
+  border-radius: 3px 8px 8px 3px;
+}
+.usuario-header, .usuario-info { flex-wrap: wrap; gap: 12px; }
+.livro-card, .usuario-info { overflow-wrap: anywhere; }

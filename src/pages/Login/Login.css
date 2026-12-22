@@ -14,12 +14,11 @@ body,
 
 /* Centraliza e eleva levemente o card */
 .login-page {
-  min-height: 100vh;
+  min-height: calc(100dvh - 102px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
-  transform: translateY(-40px); /* 💫 sobe o card */
 }
 
 /* Card do formulário */

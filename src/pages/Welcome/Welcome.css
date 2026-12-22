@@ -14,10 +14,10 @@ body,
 /* Container principal */
 .welcome-page {
   position: fixed;
-  top: 0;
+  top: 70px;
   left: 0;
   width: 100vw;
-  height: 100vh;
+  height: calc(100dvh - 70px);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -25,8 +25,6 @@ body,
   color: #0c1a35;
   z-index: 0;
 
-  /* 🪄 Ajuste de compensação da navbar */
-  transform: translateY(35px);
 }
 
 /* Cartão central */
@@ -97,4 +95,21 @@ body,
   .welcome-card p {
     font-size: 1rem;
   }
+}
+
+.ver-catalogo {
+  display: block;
+  margin: 16px auto 0;
+  padding: 8px;
+  border: none;
+  background: transparent;
+  color: #24559f;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-height: 650px) {
+  .welcome-page { overflow-y: auto; align-items: flex-start; }
+  .welcome-card { padding: 20px; }
+  .welcome-card .icon-wrap { display: none; }
 }

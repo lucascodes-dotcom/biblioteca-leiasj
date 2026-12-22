@@ -18,6 +18,7 @@ export default function App() {
           <Route path="/" element={<Welcome />} />
 
           <Route path="/login" element={<Login />} />
+          <Route path="/catalogo" element={<Usuario key="visitante" visitante />} />
           <Route path="/usuario" element={<Usuario />} />
           <Route path="/bibliotecario" element={<Bibliotecario />} />
 

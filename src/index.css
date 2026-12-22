@@ -20,3 +20,4 @@ body {
   display: flex;
   flex-direction: column;
 }
+#root { padding-top: 70px; }

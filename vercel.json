@@ -1,12 +1,8 @@
 {
   "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html",
-      "missing": [
-        { "type": "file" },
-        { "type": "route" }
-      ]
-    }
+    { "source": "/catalogo", "destination": "/index.html" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/usuario", "destination": "/index.html" },
+    { "source": "/bibliotecario", "destination": "/index.html" }
   ]
 }

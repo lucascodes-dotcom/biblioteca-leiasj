@@ -21,8 +21,9 @@ export default function Welcome() {
           da escola?
         </p>
         <button className="btn-vamos" onClick={() => navigate("/login")}>
-          VAMOS LÁ
+          Entrar ou criar conta
         </button>
+        <button className="ver-catalogo" onClick={() => navigate("/catalogo")}>Ver catálogo sem cadastro</button>
       </div>
     </div>
   );

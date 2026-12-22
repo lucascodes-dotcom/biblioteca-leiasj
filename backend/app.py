@@ -188,6 +188,7 @@ def sessao():
     return jsonify(erro='Entre novamente para continuar.'), 401
 
 
+@app.get("/catalogo")
 @app.get('/login')
 @app.get('/usuario')
 @app.get('/bibliotecario')

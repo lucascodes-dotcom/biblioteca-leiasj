@@ -17,7 +17,7 @@
   padding: 14px 32px;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
   position: sticky;
-  top: 0;
+  top: 70px;
   z-index: 20;
 }
 

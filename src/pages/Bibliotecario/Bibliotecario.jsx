@@ -1,3 +1,4 @@
+import Capa from "../../components/Capa";
 import React, {
   useEffect,
   useMemo,
@@ -115,7 +116,6 @@ export default function Bibliotecario() {
   const [notifs, setNotifs] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const seenIdsRef = useRef(new Set());
-  const audioRef = useRef(null);
 
   const carregarLivros = useCallback(async () => {
     try {
@@ -228,7 +228,6 @@ export default function Bibliotecario() {
       };
       const next = [n, ...(JSON.parse(localStorage.getItem(K_NOTIFS)) || [])];
       persistNotifs(next);
-      if (audioRef.current) audioRef.current.play();
     },
     [persistNotifs]
   );
@@ -609,7 +608,6 @@ export default function Bibliotecario() {
 
   return (
     <div className="bib-page">
-      <audio ref={audioRef} src="/notification.mp3" preload="auto" />
       <header className="bib-top">
         <h2>
           <Book size={22} /> Painel do Bibliotecário
@@ -838,13 +836,7 @@ export default function Bibliotecario() {
               <div className="livros-grid">
                 {resultados.map((livro) => (
                   <div key={livro.id} className="livro-card">
-                    <img
-                      src={livro.capa || "https://via.placeholder.com/120x160?text=Sem+Capa"}
-                      alt={livro.titulo}
-                      onError={(e) => {
-                        e.target.src = "https://via.placeholder.com/120x160?text=Sem+Capa";
-                      }}
-                    />
+                    <Capa key={livro.capa} url={livro.capa} />
                     <h5 title={livro.titulo}>{livro.titulo}</h5>
                     <p className="autor">{livro.autor}</p>
                     {livro.genero && <p className="genero">{livro.genero}</p>}
@@ -868,10 +860,7 @@ export default function Bibliotecario() {
               ) : (
                 books.map((b) => (
                   <div key={b.id} className="livro-card">
-                    <img
-                      src={b.capa || "https://via.placeholder.com/120x160"}
-                      alt={b.titulo}
-                    />
+                    <Capa key={b.capa} url={b.capa} />
                     {editId === b.id ? (
                       <>
                         <input
